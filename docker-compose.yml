@@ -1,0 +1,23 @@
+version: '3.8'
+services:
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: news_waha
+    restart: always
+    ports:
+      - "3001:3000"
+    environment:
+      - WAHA_LOG_FORMAT=JSON
+      - WAHA_LOG_LEVEL=INFO
+      - WHATSAPP_DEFAULT_ENGINE=NOWEB
+      - WAHA_DASHBOARD_ENABLED=true
+      - WAHA_API_KEY=dbfd61be5bcc44d2a3c7ad55d1fb05a2
+      - WHATSAPP_API_KEY=dbfd61be5bcc44d2a3c7ad55d1fb05a2
+      - WHATSAPP_HOOK_URL=http://172.21.0.1:5000/api/whatsapp/webhook
+      - WHATSAPP_HOOK_EVENTS=message,poll.vote,session.status
+    volumes:
+      - waha_sessions:/app/.sessions
+      - ./docker/patches/NowebInMemoryStore.js:/app/dist/core/engines/noweb/store/NowebInMemoryStore.js:ro
+
+volumes:
+  waha_sessions:

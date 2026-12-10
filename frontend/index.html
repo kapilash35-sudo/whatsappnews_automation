@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>KH Flash News Tamil | Automation Hub</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- Top Navigation Header -->
+  <header class="navbar">
+    <div class="logo" style="display: flex; align-items: center; gap: 10px;">
+      <img src="/assets/logo_circle.png" alt="Logo"
+        style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; box-shadow: 0 1px 3px rgba(0,0,0,0.15);" />
+      <span class="red-badge">LIVE</span>
+      <strong>KH Flash News Tamil</strong>
+    </div>
+    <div class="nav-right">
+      <span class="tz-pill" id="tz-pill">Asia/Colombo (SL)</span>
+      <div class="status-indicator">
+        WhatsApp: <span id="waha-badge" class="badge badge-disconnected">Checking...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 4 Clean Navigation Tabs -->
+  <nav class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('overview')">📊 Overview</button>
+    <button class="tab-btn" onclick="switchTab('whatsapp')">💬 WhatsApp & Bot</button>
+    <button class="tab-btn" onclick="switchTab('feed')">📰 News Feed & Queue</button>
+    <button class="tab-btn" onclick="switchTab('sources')">⚙️ Sources</button>
+  </nav>
+
+  <!-- Main Content Container -->
+  <main class="content-container">
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-content active">
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <h4>Today's Scraped</h4>
+          <h2 id="metric-scraped">0</h2>
+          <small class="text-muted">Unique Sri Lankan stories</small>
+        </div>
+        <div class="metric-card">
+          <h4>Broadcast Queue</h4>
+          <h2 id="metric-pending" class="text-red">0</h2>
+          <small class="text-muted">Pending WhatsApp dispatch</small>
+        </div>
+        <div class="metric-card">
+          <h4>Sent to WhatsApp</h4>
+          <h2 id="metric-sent">0</h2>
+          <small class="text-muted">Broadcasted stories</small>
+        </div>
+        <div class="metric-card" style="cursor: pointer;" onclick="switchTab('feed'); filterNews('breaking');" title="Click to view AI-detected Breaking News">
+          <h4>🚨 Breaking Alerts</h4>
+          <h2 id="metric-breaking" style="color: #DC2626;">0</h2>
+          <small class="text-muted">Priority fast-tracked</small>
+        </div>
+        <div class="metric-card" style="cursor: pointer;" onclick="switchTab('feed'); filterNews('skipped');" title="Click to view all AI-skipped duplicate news">
+          <h4>AI Skipped Duplicates</h4>
+          <h2 id="metric-skipped" style="color: #D97706;">0</h2>
+          <small class="text-muted">Blocked repeat news</small>
+        </div>
+        <div class="metric-card">
+          <h4>Active Websites</h4>
+          <h2 id="metric-sources">0</h2>
+          <small class="text-muted">Configured news sources</small>
+        </div>
+        <div class="metric-card">
+          <h4>Enabled Groups</h4>
+          <h2 id="metric-groups">0</h2>
+          <small class="text-muted">Receiving broadcasts</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>⚡ Quick Operations</h3>
+        <p class="card-desc">Control automated background jobs on demand.</p>
+        <div class="action-buttons">
+          <button class="btn btn-red" id="btn-run-scraper" onclick="triggerScraperNow()">🚀 Run Scraper Now</button>
+          <button class="btn btn-red" id="btn-breaking-watcher" onclick="triggerBreakingWatcherNow()" style="background:#991B1B;">🚨 Run Breaking AI Watcher</button>
+          <button class="btn btn-red-outline" id="btn-broadcast-next" onclick="triggerBroadcastNext()">📢 Broadcast Next Pending</button>
+          <button class="btn btn-outline" id="btn-scan-duplicates" onclick="triggerDuplicateScanNow()">🤖 AI Scan Queue Duplicates</button>
+          <button class="btn btn-outline" id="btn-cleanup-images" onclick="triggerCleanupNow()">🧹 Clean Old Images (4+ Days)</button>
+          <button class="btn btn-outline" onclick="loadDashboard()">🔄 Refresh Dashboard</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-flex">
+          <div>
+            <h3>🚨 AI-Detected Breaking News (உடனடி முக்கியச் செய்திகள்)</h3>
+            <p class="card-desc">Urgent news autonomously detected by the Low-Token AI Breaking Watcher (every 12 mins) and fast-tracked with Admin WhatsApp alerts.</p>
+          </div>
+          <div>
+            <button class="btn btn-sm btn-outline" onclick="switchTab('feed'); filterNews('breaking');">View Breaking Feed ↗</button>
+          </div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Breaking Story & Portal</th>
+              <th>AI Urgency Reason</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="breaking-overview-body">
+            <tr>
+              <td colspan="4" class="text-muted text-center">Loading AI-detected breaking news...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-header-flex">
+          <div>
+            <h3>🚫 AI-Skipped Duplicate News (வாட்ஸ்அப்பிற்குச் செல்லாமல் தடுக்கப்பட்டவை)</h3>
+            <p class="card-desc">News stories scraped from different portals that were blocked by Gemini AI Tool Calling because the same event was already dispatched to WhatsApp.</p>
+          </div>
+          <div>
+            <button class="btn btn-sm btn-outline" onclick="switchTab('feed'); filterNews('skipped');">View Full Skipped Feed ↗</button>
+          </div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Skipped Story & Portal</th>
+              <th>Matched Dispatched News</th>
+              <th>AI Tool Verification Reason</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="skipped-overview-body">
+            <tr>
+              <td colspan="4" class="text-muted text-center">Loading AI-skipped duplicate stories...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>📋 Automated Cron Scraper History (Continuous Daily Log)</h3>
+        <p class="card-desc">Permanent daily history of all scheduled news scraping cycles and total articles collected per website (never deleted).</p>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Scraped Time</th>
+              <th>Scraped News Count</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="logs-table-body">
+            <tr>
+              <td colspan="3" class="text-muted text-center">Loading scraper logs...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: WHATSAPP, GROUPS & ADMIN BOT -->
+    <section id="tab-whatsapp" class="tab-content">
+
+      <!-- 1. Session Configuration & QR Code Card -->
+      <div class="card">
+        <h3>WhatsApp Session & Connection (WAHA)</h3>
+        <p class="card-desc">Manage session name and scan the QR code to pair WhatsApp.</p>
+
+        <div class="session-form-row">
+          <div class="input-group" style="flex: 1; min-width: 240px;">
+            <label for="input-session-name"
+              style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">WhatsApp
+              Session Name:</label>
+            <input type="text" id="input-session-name" placeholder="e.g. kh_flash_news_tamil"
+              oninput="this.value = this.value.replace(/\s+/g, '_').toLowerCase()"
+              style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+            <small class="text-muted" style="display:block; margin-top:4px;">Spaces automatically format to underscores
+              (_) (e.g. kh_flash_news_tamil).</small>
+          </div>
+          <div style="align-self: flex-end;">
+            <button class="btn btn-red" onclick="saveSessionName()">💾 Save Session Name</button>
+          </div>
+        </div>
+
+        <div class="session-meta-banner">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+              Active Session: <strong id="active-session-label">kh_flash_news_tamil</strong>
+              &nbsp;•&nbsp; Status: <span id="session-status-badge" class="badge badge-disconnected">Checking...</span>
+            </div>
+            <div class="session-actions">
+              <button class="btn btn-red" id="btn-start-session" onclick="startWahaSession()">🚀 Start & Show QR
+                Code</button>
+              <button class="btn btn-outline" id="btn-get-qr" onclick="showQrModal()">🔄 Refresh QR</button>
+              <button class="btn btn-outline" onclick="stopWahaSession()">⏹️ Stop Session</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR Code Display Area -->
+        <div id="qr-container" class="qr-container" style="display: none;">
+          <div class="qr-box">
+            <h4>Scan with WhatsApp</h4>
+            <p style="font-size: 0.85rem; color: #4B5563; margin-bottom: 12px;">Open WhatsApp > Linked Devices > Link a
+              Device</p>
+            <div id="qr-spinner" style="display: none; padding: 40px; font-weight: 600; color: #C00000;">
+              ⏳ Generating fresh QR code from WAHA...
+            </div>
+            <img id="qr-image" src="" alt="WhatsApp QR Code" class="qr-img" />
+            <div style="margin-top: 10px;">
+              <small class="text-muted">Auto-refreshes every few seconds while pairing.</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. WhatsApp Join Group Link Card -->
+      <div class="card">
+        <h3>WhatsApp Group Invite Link (Call-To-Action)</h3>
+        <p class="card-desc">This invite link is automatically attached to every breaking news post so readers can join
+          your group.</p>
+
+        <div class="session-form-row">
+          <div class="input-group" style="flex: 2; min-width: 280px;">
+            <label for="input-group-link"
+              style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">Current
+              Group Invite Link:</label>
+            <input type="url" id="input-group-link" placeholder="https://chat.whatsapp.com/your-invite-link"
+              style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+          </div>
+          <div style="align-self: flex-end;">
+            <button class="btn btn-red" onclick="saveGroupLink()">💾 Save Group Link</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Interactive Admin WhatsApp Bot Card -->
+      <div class="card">
+        <h3>🤖 Interactive Admin WhatsApp Bot</h3>
+        <p class="card-desc">Control your news system, check live stats, or change settings directly by messaging this
+          WhatsApp account from your Admin phone.</p>
+
+        <div class="session-form-row">
+          <div class="input-group" style="flex: 1.5; min-width: 260px;">
+            <label for="input-admin-phone"
+              style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">Admin
+              WhatsApp Phone Number (with Country Code):</label>
+            <input type="text" id="input-admin-phone" placeholder="e.g. 94771234567 or +94771234567"
+              style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+            <small class="text-muted" style="display:block; margin-top:4px;">The bot will ONLY respond to this specific
+              Admin number for security.</small>
+          </div>
+          <div style="align-self: flex-end;">
+            <button class="btn btn-red" onclick="saveAdminPhone()">💾 Save Admin Number</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Dynamic Automation, Scrape Limit & Broadcasting Time Intervals -->
+      <div class="card">
+        <h3>⏱️ Automation, Scrape Limit & Broadcasting Time Intervals</h3>
+        <p class="card-desc">Configure maximum news scraped per website, automated scraping interval, and WhatsApp broadcast intervals dynamically.</p>
+        <div class="session-form-row" style="align-items: flex-end; gap: 15px; flex-wrap: wrap;">
+          <div class="input-group" style="flex: 1; min-width: 170px;">
+            <label for="input-scrape-limit" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#C00000;">
+              Max News Per Website (Scrape Limit):
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-scrape-limit" min="1" max="50" value="6"
+                style="width: 100%; padding: 9px 12px; border: 2px solid #C00000; border-radius: 4px; font-weight: 700;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">news/site</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">Default: 6 news per website</small>
+          </div>
+
+          <div class="input-group" style="flex: 1; min-width: 170px;">
+            <label for="input-scraper-interval" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">
+              News Scraper Interval:
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-scraper-interval" min="15" max="720" value="150"
+                style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">mins</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">Default: 150 mins (2.5 hours)</small>
+          </div>
+
+          <div class="input-group" style="flex: 1; min-width: 155px;">
+            <label for="input-broadcast-min" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">
+              Min Broadcast Gap:
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-broadcast-min" min="0" max="180" value="7"
+                style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">mins</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">Default: 7 mins (Anti-Ban floor)</small>
+          </div>
+
+          <div class="input-group" style="flex: 1; min-width: 155px;">
+            <label for="input-broadcast-interval" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">
+              Max Broadcast Gap:
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-broadcast-interval" min="1" max="180" value="20"
+                style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">mins</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">Randomly posts between Min – Max</small>
+          </div>
+
+          <div class="input-group" style="flex: 1; min-width: 170px;">
+            <label for="input-group-delay" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#4B5563;">
+              Anti-Ban Delay Between Groups:
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-group-delay" min="10" max="300" value="45"
+                style="width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 4px;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">secs</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">Default: 45 secs pause</small>
+          </div>
+
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-red" id="btn-save-schedule" onclick="saveScheduleSettings()">💾 Save Limit & Intervals</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Target WhatsApp Groups Card -->
+      <div class="card">
+        <div class="card-header-flex">
+          <div>
+            <h3>Target WhatsApp Groups (45s Delay Between Groups)</h3>
+            <p class="card-desc">Select which groups will receive breaking news broadcasts.</p>
+          </div>
+          <div class="flex-actions">
+            <button class="btn btn-sm btn-outline" onclick="bulkToggleGroups(true)">Enable All</button>
+            <button class="btn btn-sm btn-outline" onclick="bulkToggleGroups(false)">Disable All</button>
+            <button class="btn btn-sm btn-red" id="btn-sync-groups" onclick="loadGroups(true)">🔄 Sync Groups from
+              WhatsApp</button>
+          </div>
+        </div>
+
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Group Name</th>
+              <th>Group ID (JID)</th>
+              <th>Broadcast Status</th>
+              <th>Last Broadcast</th>
+              <th>Toggle</th>
+            </tr>
+          </thead>
+          <tbody id="groups-table-body">
+            <tr>
+              <td colspan="5" class="text-muted text-center">Click 'Sync Groups' to load connected WhatsApp groups.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </section>
+
+    <!-- TAB 3: NEWS FEED & QUEUE -->
+    <section id="tab-feed" class="tab-content">
+      <div class="card">
+        <div class="card-header-flex">
+          <div>
+            <h3>Curated Sri Lankan News Feed</h3>
+            <p class="card-desc">Review translated and watermarked news items ready for broadcast.</p>
+          </div>
+          <div class="filter-pills">
+            <button class="pill active" onclick="filterNews('all')">All</button>
+            <button class="pill" onclick="filterNews('breaking')">🚨 Breaking</button>
+            <button class="pill" onclick="filterNews('pending')">Pending</button>
+            <button class="pill" onclick="filterNews('sent')">Sent</button>
+            <button class="pill" onclick="filterNews('skipped')">Skipped</button>
+          </div>
+        </div>
+
+        <div id="news-list" class="news-grid">
+          <div class="text-muted text-center" style="padding: 30px;">Loading news feed...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SOURCES -->
+    <section id="tab-sources" class="tab-content">
+      <div class="card">
+        <h3>Add New Sri Lankan News Source</h3>
+        <p class="card-desc">Add verified news portals to the automatic scraping cycle.</p>
+        <form id="add-source-form" onsubmit="addSource(event)" class="source-form">
+          <input type="text" id="source-name" placeholder="Website Name (e.g. Daily Mirror / Dinamina)" required />
+          <input type="url" id="source-url" placeholder="https://..." required />
+          <select id="source-lang">
+            <option value="ta">Tamil (Native)</option>
+            <option value="si">Sinhala (Auto-Translate to Tamil)</option>
+            <option value="en">English (Auto-Translate to Tamil)</option>
+          </select>
+          <button type="submit" class="btn btn-red">+ Add Source</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Configured News Websites</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Portal Name</th>
+              <th>Website URL</th>
+              <th>Source Language</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sources-table-body">
+            <tr>
+              <td colspan="5" class="text-muted text-center">Loading sources...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
