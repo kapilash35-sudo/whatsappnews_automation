@@ -272,11 +272,23 @@
               Max News Per Website (Scrape Limit):
             </label>
             <div style="display:flex; align-items:center; gap:6px;">
-              <input type="number" id="input-scrape-limit" min="1" max="50" value="6"
+              <input type="number" id="input-scrape-limit" min="0" max="50" value="6"
                 style="width: 100%; padding: 9px 12px; border: 2px solid #C00000; border-radius: 4px; font-weight: 700;" />
               <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">news/site</span>
             </div>
-            <small class="text-muted" style="display:block; margin-top:4px;">Default: 6 news per website</small>
+            <small class="text-muted" style="display:block; margin-top:4px;">0 = Pause full scrape (Default: 6)</small>
+          </div>
+
+          <div class="input-group" style="flex: 1; min-width: 170px;">
+            <label for="input-breaking-watcher" style="display:block; font-size: 0.82rem; font-weight:600; margin-bottom: 6px; color:#991B1B;">
+              AI Breaking Watcher Interval:
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" id="input-breaking-watcher" min="0" max="180" value="12"
+                style="width: 100%; padding: 9px 12px; border: 2px solid #991B1B; border-radius: 4px; font-weight: 700;" />
+              <span style="font-size: 0.85rem; font-weight: 600; color: #4B5563;">mins</span>
+            </div>
+            <small class="text-muted" style="display:block; margin-top:4px;">0 = Pause Watcher (Min 5m, Default: 12m)</small>
           </div>
 
           <div class="input-group" style="flex: 1; min-width: 170px;">

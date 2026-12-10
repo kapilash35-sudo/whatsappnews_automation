@@ -192,12 +192,14 @@ async function loadScheduleSettings() {
     const data = await res.json();
     if (data) {
       const lInput = document.getElementById('input-scrape-limit');
+      const bwInput = document.getElementById('input-breaking-watcher');
       const sInput = document.getElementById('input-scraper-interval') || document.getElementById('input-scrape-mins');
       const bMinInput = document.getElementById('input-broadcast-min');
       const bInput = document.getElementById('input-broadcast-interval') || document.getElementById('input-broadcast-mins');
       const dInput = document.getElementById('input-group-delay') || document.getElementById('input-delay-secs');
 
-      if (lInput && data.scrapeLimitPerSource) lInput.value = data.scrapeLimitPerSource;
+      if (lInput && data.scrapeLimitPerSource !== undefined) lInput.value = data.scrapeLimitPerSource;
+      if (bwInput && data.breakingWatcherMinutes !== undefined) bwInput.value = data.breakingWatcherMinutes;
       if (sInput && data.scraperMinutes) sInput.value = data.scraperMinutes;
       if (bMinInput && data.broadcastMinMinutes !== undefined) bMinInput.value = data.broadcastMinMinutes;
       if (bInput && data.broadcastMinutes) bInput.value = data.broadcastMinutes;
@@ -220,12 +222,16 @@ async function loadScheduleSettings() {
 
 async function saveScheduleSettings() {
   const lInput = document.getElementById('input-scrape-limit');
+  const bwInput = document.getElementById('input-breaking-watcher');
   const sInput = document.getElementById('input-scraper-interval') || document.getElementById('input-scrape-mins');
   const bMinInput = document.getElementById('input-broadcast-min');
   const bInput = document.getElementById('input-broadcast-interval') || document.getElementById('input-broadcast-mins');
   const dInput = document.getElementById('input-group-delay') || document.getElementById('input-delay-secs');
 
-  const lCount = Math.max(1, Math.min(50, parseInt(lInput?.value, 10) || 6));
+  const parsedLimit = parseInt(lInput?.value, 10);
+  const lCount = isNaN(parsedLimit) ? 6 : Math.max(0, Math.min(50, parsedLimit));
+  const parsedBw = parseInt(bwInput?.value, 10);
+  const bwMins = isNaN(parsedBw) ? 12 : (parsedBw <= 0 ? 0 : Math.max(5, Math.min(180, parsedBw)));
   const sMins = parseInt(sInput?.value, 10) || 150;
   const bMins = parseInt(bInput?.value, 10) || 20;
   const parsedMin = parseInt(bMinInput?.value, 10);
@@ -245,6 +251,7 @@ async function saveScheduleSettings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         scrapeLimitPerSource: lCount,
+        breakingWatcherMinutes: bwMins,
         scraperMinutes: sMins,
         broadcastMinMinutes: bMinMins,
         broadcastMinutes: bMins,
@@ -253,7 +260,7 @@ async function saveScheduleSettings() {
     });
     const data = await res.json();
     if (data.success) {
-      alert(`✅ Settings saved dynamically!\n• Max Scrape Limit: ${lCount} news per website\n• Scraper cycle: Every ${sMins} mins (${(sMins / 60).toFixed(1)}h)\n• WhatsApp broadcast gap: Random ${bMinMins} - ${bMins} mins (Anti-Ban)\n• Group anti-ban pause: ${dSecs}s + random jitter`);
+      alert(`✅ Settings saved dynamically!\n• Max Scrape Limit: ${lCount === 0 ? '0 (Paused)' : `${lCount} news/site`}\n• AI Breaking Watcher: ${bwMins === 0 ? '0 (Paused)' : `Every ${bwMins} mins`}\n• Scraper cycle: Every ${sMins} mins (${(sMins / 60).toFixed(1)}h)\n• WhatsApp broadcast gap: Random ${bMinMins} - ${bMins} mins (Anti-Ban)\n• Group anti-ban pause: ${dSecs}s + random jitter`);
       await loadScheduleSettings();
     }
   } catch (err) {

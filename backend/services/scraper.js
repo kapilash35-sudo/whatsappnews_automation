@@ -244,21 +244,29 @@ async function collectCandidateLinks(source) {
  * Scrapes a single news source, filters for today's news, and stages it for broadcast.
  */
 async function scrapeSingleWebsite(source, overrideCandidates = null) {
-  console.log(`[Scraper] Visiting [${source.name}] (${source.language.toUpperCase()}): ${source.url}`);
   const todaySL = getTodayInSriLanka();
   let addedCount = 0;
 
+  // Dynamically read scrape limit per website from SQLite settings (0 = Paused)
+  const envLimit = parseInt(process.env.SCRAPE_LIMIT_PER_SOURCE ?? '6', 10);
+  let scrapeLimit = isNaN(envLimit) ? 6 : envLimit;
+  try {
+    const limitRow = db.prepare("SELECT value FROM settings WHERE key = 'scrape_limit_per_source'").get();
+    if (limitRow && limitRow.value !== undefined && limitRow.value !== '') {
+      const parsedL = parseInt(limitRow.value, 10);
+      if (!isNaN(parsedL)) scrapeLimit = Math.max(0, Math.min(50, parsedL));
+    }
+  } catch {}
+
+  if (!overrideCandidates && scrapeLimit === 0) {
+    console.log(`[Scraper] Skipped [${source.name}] (Scrape Limit is set to 0 / Paused).`);
+    return 0;
+  }
+
+  console.log(`[Scraper] Visiting [${source.name}] (${source.language.toUpperCase()}): ${source.url}`);
+
   try {
     const candidateLinks = overrideCandidates || await collectCandidateLinks(source);
-
-    // Dynamically read scrape limit per website from SQLite settings (fallback to env or 6)
-    let scrapeLimit = parseInt(process.env.SCRAPE_LIMIT_PER_SOURCE || '6', 10) || 6;
-    try {
-      const limitRow = db.prepare("SELECT value FROM settings WHERE key = 'scrape_limit_per_source'").get();
-      if (limitRow && limitRow.value) {
-        scrapeLimit = Math.max(1, Math.min(50, parseInt(limitRow.value, 10) || 6));
-      }
-    } catch {}
 
     const itemsToProcess = overrideCandidates ? candidateLinks : candidateLinks.slice(0, scrapeLimit);
     console.log(`[Scraper] Found ${candidateLinks.length} valid article links on ${source.name}. Processing ${itemsToProcess.length}...`);

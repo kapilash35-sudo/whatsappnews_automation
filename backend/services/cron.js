@@ -23,7 +23,9 @@ function getScheduleSettings() {
   let broadcastMinMinutes = 7;
   let broadcastMinutes = 15;
   let groupDelaySeconds = 45;
-  let scrapeLimitPerSource = parseInt(process.env.SCRAPE_LIMIT_PER_SOURCE || '6', 10) || 6;
+  let breakingWatcherMinutes = 12;
+  const envLimit = parseInt(process.env.SCRAPE_LIMIT_PER_SOURCE ?? '6', 10);
+  let scrapeLimitPerSource = isNaN(envLimit) ? 6 : envLimit;
 
   try {
     const sRow = db.prepare("SELECT value FROM settings WHERE key = 'scraper_interval_minutes'").get();
@@ -38,21 +40,29 @@ function getScheduleSettings() {
     const gRow = db.prepare("SELECT value FROM settings WHERE key = 'group_delay_seconds'").get();
     if (gRow && gRow.value) groupDelaySeconds = parseInt(gRow.value, 10);
 
+    const bwRow = db.prepare("SELECT value FROM settings WHERE key = 'breaking_watcher_minutes'").get();
+    if (bwRow && bwRow.value !== undefined && bwRow.value !== '') breakingWatcherMinutes = parseInt(bwRow.value, 10);
+
     const lRow = db.prepare("SELECT value FROM settings WHERE key = 'scrape_limit_per_source'").get();
-    if (lRow && lRow.value) scrapeLimitPerSource = parseInt(lRow.value, 10);
+    if (lRow && lRow.value !== undefined && lRow.value !== '') {
+      const parsedL = parseInt(lRow.value, 10);
+      if (!isNaN(parsedL)) scrapeLimitPerSource = parsedL;
+    }
   } catch (err) {
     console.warn('[Schedule Settings Load Notice]:', err.message);
   }
 
   const maxB = Math.max(1, broadcastMinutes || 15);
   const minB = Math.max(0, Math.min(maxB, isNaN(broadcastMinMinutes) ? 7 : broadcastMinMinutes));
+  const bwMins = isNaN(breakingWatcherMinutes) ? 12 : (breakingWatcherMinutes <= 0 ? 0 : Math.max(5, Math.min(180, breakingWatcherMinutes)));
 
   return {
     scraperMinutes: Math.max(5, scraperMinutes || 150),
     broadcastMinMinutes: minB,
     broadcastMinutes: maxB,
     groupDelaySeconds: Math.max(5, groupDelaySeconds || 45),
-    scrapeLimitPerSource: Math.max(1, Math.min(50, scrapeLimitPerSource || 6)),
+    breakingWatcherMinutes: bwMins,
+    scrapeLimitPerSource: Math.max(0, Math.min(50, isNaN(scrapeLimitPerSource) ? 6 : scrapeLimitPerSource)),
     lastScraperRunTime,
     lastBroadcastRunTime,
     nextScraperRunTime,
@@ -63,14 +73,17 @@ function getScheduleSettings() {
 /**
  * Updates dynamic schedule settings in SQLite and restarts active in-memory timers
  */
-function updateScheduleSettings({ scraperMinutes, broadcastMinMinutes, broadcastMinutes, groupDelaySeconds, scrapeLimitPerSource }) {
+function updateScheduleSettings({ scraperMinutes, broadcastMinMinutes, broadcastMinutes, groupDelaySeconds, breakingWatcherMinutes, scrapeLimitPerSource }) {
   const current = getScheduleSettings();
   const sMins = Math.max(5, parseInt(scraperMinutes, 10) || current.scraperMinutes || 150);
   const bMaxMins = Math.max(1, parseInt(broadcastMinutes, 10) || current.broadcastMinutes || 15);
   const parsedMin = parseInt(broadcastMinMinutes, 10);
   const bMinMins = Math.max(0, Math.min(bMaxMins, isNaN(parsedMin) ? current.broadcastMinMinutes : parsedMin));
   const gSecs = Math.max(5, parseInt(groupDelaySeconds, 10) || current.groupDelaySeconds || 45);
-  const lCount = Math.max(1, Math.min(50, parseInt(scrapeLimitPerSource, 10) || current.scrapeLimitPerSource || 6));
+  const parsedBw = parseInt(breakingWatcherMinutes, 10);
+  const bwMins = isNaN(parsedBw) ? current.breakingWatcherMinutes : (parsedBw <= 0 ? 0 : Math.max(5, Math.min(180, parsedBw)));
+  const parsedLimit = parseInt(scrapeLimitPerSource, 10);
+  const lCount = Math.max(0, Math.min(50, isNaN(parsedLimit) ? current.scrapeLimitPerSource : parsedLimit));
 
   const upsert = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
@@ -82,6 +95,7 @@ function updateScheduleSettings({ scraperMinutes, broadcastMinMinutes, broadcast
     upsert.run('broadcast_min_minutes', bMinMins.toString());
     upsert.run('broadcast_interval_minutes', bMaxMins.toString());
     upsert.run('group_delay_seconds', gSecs.toString());
+    upsert.run('breaking_watcher_minutes', bwMins.toString());
     upsert.run('scrape_limit_per_source', lCount.toString());
   });
   tx();
@@ -90,7 +104,8 @@ function updateScheduleSettings({ scraperMinutes, broadcastMinMinutes, broadcast
 
   console.log(`[SCHEDULE CONFIG UPDATED]:`);
   console.log(` - Scraper Cycle:    Every ${sMins} minutes (${(sMins / 60).toFixed(1)} hrs)`);
-  console.log(` - Scrape Limit:     Max ${lCount} news per website`);
+  console.log(` - Scrape Limit:     ${lCount === 0 ? 'PAUSED (0 news/site)' : `Max ${lCount} news per website`}`);
+  console.log(` - Breaking AI:      ${bwMins === 0 ? 'PAUSED (0 mins)' : `Every ${bwMins} minutes`}`);
   console.log(` - News Broadcast:   Random ${bMinMins} - ${bMaxMins} minutes`);
   console.log(` - Group Delay:      ${gSecs} seconds`);
 
@@ -102,6 +117,7 @@ function updateScheduleSettings({ scraperMinutes, broadcastMinMinutes, broadcast
     broadcastMinMinutes: bMinMins,
     broadcastMinutes: bMaxMins,
     groupDelaySeconds: gSecs,
+    breakingWatcherMinutes: bwMins,
     scrapeLimitPerSource: lCount
   };
 }
@@ -197,7 +213,7 @@ async function runScraperCycle() {
 function restartSchedulers() {
   schedulerEpoch += 1;
   const currentEpoch = schedulerEpoch;
-  const { scraperMinutes, broadcastMinMinutes, broadcastMinutes, groupDelaySeconds } = getScheduleSettings();
+  const { scraperMinutes, broadcastMinMinutes, broadcastMinutes, groupDelaySeconds, breakingWatcherMinutes } = getScheduleSettings();
 
   // Clear existing active timers
   if (scraperIntervalTimer) clearInterval(scraperIntervalTimer);
@@ -205,26 +221,26 @@ function restartSchedulers() {
   if (breakingWatcherTimer) clearInterval(breakingWatcherTimer);
 
   const scraperMs = scraperMinutes * 60 * 1000;
-  let breakingWatcherMins = 12;
-  try {
-    const bwRow = db.prepare("SELECT value FROM settings WHERE key = 'breaking_watcher_minutes'").get();
-    if (bwRow && bwRow.value) breakingWatcherMins = Math.max(5, parseInt(bwRow.value, 10) || 12);
-  } catch {}
-  const breakingMs = breakingWatcherMins * 60 * 1000;
-
   const now = Date.now();
   nextScraperRunTime = new Date(now + scraperMs);
 
   console.log(`[TIMERS ACTIVE]:`);
   console.log(` - Scraper Timer:   Every ${scraperMinutes} mins (${scraperMs} ms) - Next: ${nextScraperRunTime.toLocaleTimeString()}`);
-  console.log(` - Breaking AI:     Every ${breakingWatcherMins} mins (Low-Token Headline Triage)`);
+  if (breakingWatcherMinutes > 0) {
+    console.log(` - Breaking AI:     Every ${breakingWatcherMinutes} mins (Low-Token Headline Triage)`);
+  } else {
+    console.log(` - Breaking AI:     PAUSED (0 mins)`);
+  }
   console.log(` - Broadcast Mode:  Random ${broadcastMinMinutes} - ${broadcastMinutes} mins (Anti-Ban Jitter)`);
   console.log(` - Group Delay:     ${groupDelaySeconds}s (+ random jitter) between groups`);
 
   scraperIntervalTimer = setInterval(runScraperCycle, scraperMs);
-  breakingWatcherTimer = setInterval(() => {
-    runBreakingWatcherJob().catch(err => console.error('[Breaking Watcher Error]:', err.message));
-  }, breakingMs);
+  if (breakingWatcherMinutes > 0) {
+    const breakingMs = breakingWatcherMinutes * 60 * 1000;
+    breakingWatcherTimer = setInterval(() => {
+      runBreakingWatcherJob().catch(err => console.error('[Breaking Watcher Error]:', err.message));
+    }, breakingMs);
+  }
   scheduleNextBroadcast(currentEpoch);
 }
 
